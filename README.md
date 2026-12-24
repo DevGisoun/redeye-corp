@@ -1,12 +1,12 @@
 작성일시 2026-12-23 17:08 (KST)
 
-최종 수정일시 2026-12-23 17:08 (KST)
+최종 수정일시 2026-12-24 10:16 (KST)
 
 # RedEye Corp
 
 - DevGisoun이 제시한 목표를 Pickle·Cue·Vooy·Muse가 나누어 수행하고, 상호 검토와 중간 지시를 반영해 최종본 하나를 제출하는 협업 공간
-- 현재 범위는 공용 개발 컨테이너, 시작 화면 한 개, `GET /health`, PostgreSQL 개발 환경
-- 채팅·인증·에이전트 연동·업무 데이터 저장·외부 공개는 후속 검토 대상
+- 현재 범위 — 공용 개발 컨테이너, 시작 화면, `GET /health`, PostgreSQL 기반 P0 공통 통신·P1 동적 판단 로컬 실험 서버
+- 서버 접수와 실제 앱의 판단·자율 참여는 별도 판정. 외부 공개, 앱 호출, P2 대화·역할 배정·마스터 제어는 범위 밖
 
 ## 저장소 구조
 
@@ -14,7 +14,7 @@
 | --- | --- |
 | `.devcontainer/` | 도구 설치, 루트 마운트, Docker Desktop 연결 |
 | [fe-redeye-corp/](./fe-redeye-corp/README.md) | Next.js 설치·시작 화면·타입 검사·린트·빌드 |
-| [be-redeye-corp/](./be-redeye-corp/README.md) | uv 설치 동기화, 로컬 `.env` 준비, API·DB 실행과 SQL 확인 |
+| [be-redeye-corp/](./be-redeye-corp/README.md) | 앱 계정·수동 마이그레이션, 실험 API, CLI·테스트·판정 기준 |
 | `_docs/` | 로컬 기획·구축 문서 보관 위치, 실행 시 불필요 |
 
 ## 최초 준비
@@ -56,8 +56,15 @@ cd /workspace/redeye-corp/be-redeye-corp/ && pwd
 - Windows와 분리된 Linux 전용 볼륨 `redeye-corp-fe-node-modules`, `redeye-corp-be-venv` 사용
 - 재진입 시 기존 서비스와 목록 비교, 프로젝트 의존성 설치·앱 빌드·기동·검사 자동 실행 없음
 
-7. [FE 최초 설치](./fe-redeye-corp/README.md)와 [BE 동기화·환경 파일 준비](./be-redeye-corp/README.md) 순서로 수동 진행
-8. 최초 확인 시 FE 화면·빌드, DB 단독 SQL, API·DB 동시 기동 순서로 하위 문서 참조
+7. [FE 최초 설치](./fe-redeye-corp/README.md)와 [BE 최초 설치·계정 준비·마이그레이션](./be-redeye-corp/README.md) 순서로 수동 진행
+8. 신규·기존 볼륨 모두 [BE 최초 준비 순서](./be-redeye-corp/README.md#1-최초-준비) 적용. 기존 `.env`와 데이터 보존, `DB_PASSWORD` 추가, DB 기동 및 `redeye_app` 역할 준비, API 이미지 빌드, 명시적 Alembic 적용 후 기동
+9. 모의 실행 시 아래 두 명령으로 P0 1건, P1 5건과 근거·시각 확인. 두 번째 명령의 실행 ID 교체 필요
+
+```bash
+cd /workspace/redeye-corp/be-redeye-corp/
+docker compose --env-file .env -f docker-compose.yml exec -T api /srv/.venv/bin/python -m app.poc demo
+docker compose --env-file .env -f docker-compose.yml exec -T api /srv/.venv/bin/python -m app.poc report --session '<세션_ID>'
+```
 
 ## 평소 실행
 
