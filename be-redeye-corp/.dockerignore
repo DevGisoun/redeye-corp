@@ -1,6 +1,13 @@
 **
 !pyproject.toml
 !uv.lock
+!alembic.ini
 !app/
 app/**
-!app/main.py
+!app/*.py
+!migrations/
+migrations/**
+!migrations/env.py
+!migrations/versions/
+migrations/versions/**
+!migrations/versions/*.py
