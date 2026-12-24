@@ -1,0 +1,31 @@
+# 로컬 환경 및 로그
+.env
+.env.*
+*.log
+
+# 프론트엔드
+node_modules/
+.next/
+out/
+dist/
+build/
+coverage/
+.pnpm-store/
+*.tsbuildinfo
+next-env.d.ts
+
+# 백엔드
+.venv/
+__pycache__/
+*.py[cod]
+.uv-cache/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Dev Container CLI 자동 생성
+/.devcontainer/devcontainer-lock.json
+
+# Local
+_docs/
+_scripts/*

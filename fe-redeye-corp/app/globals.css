@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-background: var(--color-stone-50);
+  --color-foreground: var(--color-zinc-950);
+  --color-primary: var(--color-rose-700);
+  --color-primary-foreground: white;
+  --color-border: var(--color-stone-200);
+}
+
+body {
+  @apply bg-background text-foreground antialiased;
+  font-family: Arial, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+
+main {
+  background-image:
+    radial-gradient(ellipse at center, var(--color-background) 24%, transparent 75%),
+    radial-gradient(#d8d5d3 0.8px, transparent 0.8px);
+  background-size: cover, 18px 18px;
+}

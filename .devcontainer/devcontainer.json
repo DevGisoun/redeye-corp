@@ -1,0 +1,35 @@
+{
+  "name": "RedEye Corp",
+  "build": {
+    "dockerfile": "Dockerfile", "context": "."
+  },
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspace/redeye-corp,type=bind",
+  "workspaceFolder": "/workspace/redeye-corp",
+  "remoteUser": "vscode",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {
+      "dockerDashComposeVersion": "none"
+    }
+  },
+  "mounts": [
+    "source=redeye-corp-fe-node-modules,target=/workspace/redeye-corp/fe-redeye-corp/node_modules,type=volume",
+    "source=redeye-corp-be-venv,target=/workspace/redeye-corp/be-redeye-corp/.venv,type=volume"
+  ],
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": {
+      "label": "RedEye Corp FE",
+      "requireLocalPort": true
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "files.eol": "\n",
+        "files.encoding": "utf8",
+        "terminal.integrated.defaultProfile.linux": "bash",
+        "python.defaultInterpreterPath": "/workspace/redeye-corp/be-redeye-corp/.venv/bin/python"
+      }
+    }
+  }
+}
