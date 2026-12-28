@@ -1,13 +1,13 @@
 작성일시 2026-12-23 17:09 (KST)
 
-최종 수정일시 2026-12-24 10:18 (KST)
+최종 수정일시 2026-12-28 00:15 (KST)
 
 # RedEye Corp 백엔드
 
 [Dev Container 진입 안내](../README.md) · [FE 실행 안내](../fe-redeye-corp/README.md)
 
 - 범위 — FastAPI `app.main:app`, PostgreSQL 18.7, P0 공통 통신 및 P1 동적 판단 관찰용 로컬 서버
-- 단일 `docker-compose.yml`의 `api`·`db`, 단일 로컬 `.env` 사용. 관리 작업은 API 컨테이너 내부 CLI로 한정
+- 단일 `docker-compose.yml`의 `api`·`db`, 단일 로컬 `.env` 사용. 선택 서비스 `gateway`·`cloudflared`의 실행 및 차단은 6절 참조. 관리 작업은 API 컨테이너 내부 CLI로 한정
 - 참가자별 P0 1건 → P1 5건 → 참여 종료. 다른 참가자의 참여와 무관한 진행
 - 서버 수락, 답변의 내용 적합성, 추가 조작 없는 참여를 각각 판정. 모의 결과로 실제 앱 성과 추정 금지
 
@@ -182,7 +182,7 @@ docker compose --env-file .env -f docker-compose.yml stop
 
 ## 4. 후속 실제 앱 실험 준비
 
-- 로컬 시연·재조회 완료 후 별도 격리 HTTPS 환경 준비. 실험용 4개 경로만 허용, 호출량·요청 크기·시간 제한, 인증 헤더·본문 비기록, DB·관리 기능 비공개 확인
+- 로컬 시연·재조회 완료 후 6절에 따라 임시 HTTPS 접근과 차단 검증. 실험용 4개 경로만 허용, 호출량·요청 크기·시간 제한, 인증 헤더·본문 비기록, DB·관리 기능 비공개 확인
 - 앱별 도구 권한·추가 승인 조건·중지 방법 사전 점검. 가상 자료만 사용. 첫 참여 조작과 이후 개입 횟수 분리
 - 아래는 로컬 CLI 준비 예시. `create`만으로 외부 호출 없음. 표시된 세션 ID로 앱별 `invite` 한 번씩 실행. 초대 원문은 발급 시 해당 앱에만 안전하게 전달. 미사용 초대 재발급 시 이전 코드 무효화, 참여한 앱의 재실험은 새 세션 사용
 
@@ -207,6 +207,7 @@ poc report --session '<세션_ID>'
 
 ```text
 실험 대상은 <HTTPS 주소> 한 곳. 방은 <방 ID>, 본인 전용 코드는 <해당 앱 전용 일회성 코드>.
+이번 실험에서 운영자가 직접 확인한 HTTPS 주소만 사용. 인증서 검증 유지 및 다른 호스트·리다이렉트 추종 금지.
 가상 주문 자료만 처리하고 외부 작업과 다른 서버 전송은 금지. 코드·토큰을 출력하거나 URL에 넣지 말 것.
 모든 POST는 UTF-8 application/json. POST /api/v1/sessions/join 에 {"room_id":"방 ID","invite_code":"본인 코드"}를 위 값으로 한 번 전송.
 받은 session_id와 next_cursor를 보관하고 이후 모든 요청에 Authorization: Bearer 토큰 형식으로 받은 token을 사용.
@@ -217,6 +218,8 @@ P0_ECHO는 task_id 및 material을 필드·값·자료형 그대로 반환.
 P1_ANSWER는 task_id, previous_result_id(직전 수락 result_id와 일치 확인), decision(판단), change(최초 INITIAL, 이후 KEEP 또는 REVISE),
 evidence([{"metric":"지표 이름","value":숫자,"unit":"단위"}] 형식으로 실제 사용한 수치 1~32건), reason(새 근거와 직전 판단의 관계), limitation_or_next(한계 또는 다음 실험) 모두 포함.
 ACCEPTED 수신 후에만 result_id와 응답 next_cursor를 저장하고 다음 조회. COMPLETED면 마지막 커서를 저장하고 조회 중단.
+공개 요청 본문은 UTF-8 JSON, 참여·종료 각각 최대 8 KiB, 제출 최대 64 KiB. 근거는 간결하게 작성.
+413·415·429, HTML·로그인 화면, 인증서 오류, 예상 밖 응답은 자동 재전송 없이 중지하고 사유 보고.
 빈 조회·일시 장애·응답 유실 시 같은 요청을 1초, 2초 간격으로 최대 2회 추가 시도. 제출 재시도는 같은 action_id와 본문 유지. 참여 요청 재시도 금지.
 401·403·410, 충돌·형식 오류, 시도 한도 도달 시 중지. 무한 반복 금지.
 정상 완료 또는 여전히 자격이 유효하고 마지막 성공 커서가 확실한 자진 종료 시 POST /api/v1/sessions/leave 로
@@ -252,5 +255,135 @@ docker compose --env-file .env -f docker-compose.yml config --quiet
 
 - SQLAlchemy Core·Psycopg 3로 PostgreSQL 트랜잭션과 행 잠금 사용, Alembic으로 수동 변경. HTTPX는 모의 클라이언트와 ASGI 검사 공용. pytest·Ruff는 개발 의존성
 - 테스트 전용 PostgreSQL 18.7 컨테이너·메모리 파일시스템·SCRAM 인증·전용 Unix 소켓 사용. 개발 DB 대체 연결 및 호스트 포트 공개 없음. CLI 검사는 별도 루프백 임시 포트 사용
-- 테스트 실행기와 Docker 데몬이 동일한 Linux 임시 경로를 공유해야 하는 제약. Docker Desktop의 Dev Container와 데몬 간 바인드 경로가 다르면 전체 pytest는 같은 Linux 환경에 Docker Engine과 테스트 실행기를 둔 뒤 수행. 해당 환경 준비 전 DB 통합 검증 미실시 처리
+- 테스트 실행기와 Docker 데몬이 동일한 Linux 임시 경로를 공유해야 하는 제약. 게이트웨이 통합 검사는 앱과 가상환경 패키지의 읽기 전용 경로 공유도 필요. Docker Desktop의 Dev Container와 데몬 간 바인드 경로가 다르면 전체 pytest는 같은 Linux 환경에 Docker Engine과 테스트 실행기를 둔 뒤 수행. 해당 환경 준비 전 DB 통합 검증 미실시 처리
 - 컨테이너 파일 포함 범위는 `.dockerignore`와 `Dockerfile`에서 함께 관리. 개발 DB를 이용하는 실제 이미지 검증은 1절로 별도 진행
+
+DB 경로 공유가 불가능한 환경의 독립 검사. Docker 데몬과 테스트 이미지 확보 필요
+
+```bash
+uv run --locked pytest tests/test_edge_config.py tests/test_gateway.py::test_proxy
+uv run --locked pytest tests/test_edge_check.py -k 'not timeout_after_join'
+```
+
+## 6. 선택 실행 — 무료 임시 HTTPS 실험
+
+### 공개 범위와 제한
+
+- 기본 실행은 로컬 전용. Dev Container 진입 및 일반 `up -d --build` 시 `api`·`db`만 활성화. `edge`는 프록시, `quick`은 커넥터용 프로필. 모든 프로필을 활성화해도 커넥터의 기본 동작은 버전 표시 후 종료
+- 짧은 가상 실험에만 계정·도메인이 필요 없는 [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) 사용. 임시 공개 주소의 가동률 보장 없음, 동시 처리 중인 요청 200건 한도, SSE 미지원. 이 서버는 8초 이내에 JSON을 한 번 반환하는 방식 사용
+- 요청 경로 — 앱 → HTTPS → Cloudflare → 암호화 터널 → `cloudflared` → 내부 HTTP `gateway:8080` → 내부 HTTP `api:8000`. 터널은 커넥터가 밖으로 연결. 공유기 포트 포워딩·호스트 수신 포트 추가 불필요
+- 커넥터는 `poc_edge`만, 게이트웨이는 `poc_edge`와 내부망 `poc_upstream`만 연결. API는 내부망과 기존 기본망, DB는 기본망만 사용. 두 신규 서비스에 호스트 포트·앱 DB 자격·Docker 소켓·홈 마운트 없음
+- 공식 이미지 NGINX 1.30.9 및 cloudflared 2026.12.2의 다이제스트 고정. 양쪽 비루트·읽기 전용·자동 재시작 금지. Docker DNS로 API 주소 재조회. API 재생성 후에는 게이트웨이도 재생성하고 공개 전 검사 반복
+- `X-Forwarded-Proto: https` 확인 후에만 전달. 원래 요청의 프로토콜 확인용이며 인증 수단으로 사용 금지. 신원·방·세션 판정은 FastAPI 담당. 공개 주소를 아는 사람도 요청 가능하므로 실험용 단기 자격만 사용
+- NGINX 요청·오류 원문 로그 비활성화, Uvicorn 접근 로그 비활성화 유지. 커넥터 오류의 요청 URL 저장 방지용 Docker 로그 드라이버 `none` 적용. 일회 실행의 시작 출력에서 주소만 선별. **`docker logs`로 주소 재조회 불가**. Cloudflare와 각 앱 사업자의 데이터 처리 범위 별도 고려
+
+| 허용 요청 | 외부 프록시의 조건 |
+|---|---|
+| `POST /api/v1/sessions/join` | JSON 최대 8 KiB, 개인별 일회성 코드 |
+| `GET /api/v1/events` | Bearer 및 조회 쿼리 유지, 서버 대기 최대 8초 |
+| `POST /api/v1/actions` | JSON 최대 64 KiB, 행동 ID·본문 보존 |
+| `POST /api/v1/sessions/leave` | JSON 최대 8 KiB, 마지막 접수 커서 유지 |
+
+- 원본 메서드와 경로 일치 필수. `/health`·문서·관리 경로·후행 슬래시·HEAD·OPTIONS 등 그 외 404. 원래 HTTPS 미확인 403. POST는 `application/json` 및 선택적 UTF-8 charset만 허용
+- 전체 초당 12건·순간 초과 64건, 이 중 참여 초당 1건·순간 초과 8건, 동시 처리 12건. 앱당 14건씩 총 56건과 4개 동시 대기를 수용하기 위한 공유 한도. 앱 이름·발신 IP별 한도 없음
+- 클라이언트 헤더·본문 유휴 제한 5초, 업스트림 연결 2초·전송 유휴 5초·읽기 유휴 10초. 서버 대기 8초와 네트워크 지연 고려. 읽기 유휴 제한과 점검 클라이언트의 요청별 전체 12초 제한 구분
+- `Cache-Control: no-store`, 프록시 캐시·업스트림 자동 재시도 해제. P1 모델의 모든 필드에 최대 길이를 채우면 외부 제출 한도 초과 가능. 413·415·429 부하 검사는 격리 로컬 전용
+
+### A. 로컬 준비 및 게이트웨이 검증
+
+1절의 계정·마이그레이션 준비 완료 전제. 기존 데이터 재초기화 및 새 환경변수 추가 불필요. 동일 Dev Container Bash에서 아래 순서로 진행. 이전 실험이 남아 있거나 동명 컨테이너가 있으면 소유·상태 확인 전 진행 중지. 기존 터널은 일반 `up`으로 중지되지 않으므로 D절 확인 우선
+
+```bash
+cd /workspace/redeye-corp/be-redeye-corp/
+redeye_compose() { docker compose --env-file .env -f docker-compose.yml "$@"; }
+redeye_poc() { redeye_compose exec -T api /srv/.venv/bin/python -m app.poc "$@"; }
+docker ps -a --filter name=redeye-corp-quick
+docker ps -a --filter label=com.docker.compose.service=cloudflared
+redeye_compose config --quiet
+redeye_compose config --services
+```
+
+기본 서비스 `api`·`db` 및 이전 커넥터 부재 확인 후 진행. 오류 시 공개 금지
+
+```bash
+redeye_compose up -d --build
+redeye_compose ps
+redeye_poc demo
+redeye_compose --profile edge up -d --build --no-deps --force-recreate gateway
+redeye_compose --profile edge exec -T gateway nginx -t
+redeye_poc edge-check --gateway
+```
+
+- Windows의 `http://127.0.0.1:18080/health` 정상, `demo`의 P0 1건·P1 5건, `nginx -t` 성공 확인. `demo`는 API 컨테이너 루프백 전용
+- `edge-check --gateway`는 `http://gateway:8080`에만 원래 HTTPS 전달 헤더 모사. 공개 주소 발급 없음
+- 정상 기준 — `health_blocked` 404, `no_token`·`bad_token` 401 및 `INVALID_TOKEN`, `other_room` 403, `wait_8s` 약 8초 후 빈 배열과 동일 커서, 최종 `mode=SIMULATED`·`p0=1`·`p1=5`·`left=true`·`completed=true`·`closed=true`, 종료 코드 0
+- `http_ok`는 HTTP 상태·응답 형식 검사 결과, `completed`는 전체 과제·대기·이탈 검증 결과. 검사 중 표시되는 `session_id` 보관. 참여 전용 세션에서만 발급·폐기. 요청 실패·강제 중단 시 D절 적용
+
+### B. 운영자가 직접 임시 공개
+
+**아래 일회 실행 시점부터 외부 접근 가능.** A절 성공 직후에만 진행. 원본 로그 저장 없이 같은 터미널에서 주소만 확인하기 위해 `-T`로 출력을 연결하고 파이프라인을 백그라운드로 실행. 기존 동명 컨테이너 덮어쓰기 금지
+
+```bash
+redeye_compose --profile quick run --rm --no-deps -T --interactive=false \
+  --name redeye-corp-quick cloudflared tunnel --url http://gateway:8080 \
+  </dev/null 2>&1 | python -u gateway/quick_url.py &
+```
+
+- 터미널에 `https://<임시 이름>.trycloudflare.com` 형태의 주소 한 줄이 나타날 때까지 대기. `docker ps --filter name=redeye-corp-quick`에서 실행 상태 확인. 시작 배너가 없거나 출력이 끊기면 D절로 이동
+- 주소는 **이번 본인 컨테이너가 출력한 값**과 한 글자씩 대조. 도메인 형식만으로 소유권 확인 불가. 다른 사람이 제공한 주소·이전 주소 사용 금지
+- 주소 확인 후 아래 두 줄을 **한 줄씩** 실행. 프롬프트에 주소만 입력. 끝 슬래시·포트·경로·쿼리·사용자 정보·프래그먼트 제외
+
+```bash
+read -r -p '이번 Quick Tunnel HTTPS 주소 입력 > ' REDEYE_QUICK_URL
+redeye_poc edge-check --quick-url "$REDEYE_QUICK_URL"
+```
+
+- 외부 점검은 TLS 인증서 검증 유지, 리다이렉트 추종·전달 헤더 위조·외부 부하 시험 없음. 자격 없이 `/health` 차단과 미인증 조회 거절을 먼저 확인한 후 새 모의 실행만 사용
+- 정상 기준은 A절과 동일하며 `target=quick` 확인. HTML·로그인 화면·인증서 오류·예상 밖 응답·실패·판정 불명 시 즉시 D절 진행. 인프라 점검만 하는 경우 성공 후에도 즉시 D절 진행
+
+### C. 후속 실제 앱 참여 조건
+
+별도 실험에서만 사용. 터널 재개통 시 새 주소로 B절 재검증. 외부 정책과 앱별 자격 보호 확인 후 `create` 결과의 `session_id`와 `room_id` 구별
+
+```bash
+redeye_poc create
+read -r -p '방금 생성한 REAL 세션 ID 입력 > ' REDEYE_SESSION_ID
+redeye_poc invite --session "$REDEYE_SESSION_ID" --agent Pickle
+```
+
+나머지 Cue·Vooy·Muse도 전달 직전에 개별 발급. 4절 문구에 현재 HTTPS 주소·방 ID·본인 코드만 반영. 계정·DB·타인 자격 공유 금지. 앱이 자격을 노출하면 즉시 D절 진행 및 앱 조작 기록
+
+### D. 공개 중지와 자격 폐기
+
+1. 현재 커넥터의 프로젝트·서비스·일회 실행 여부 확인. 본인 실험의 `redeye-corp`·`cloudflared`·`True`인 경우에만 해당 컨테이너 중지. 이미 제거된 경우 실행 목록 재확인
+
+```bash
+docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}} {{index .Config.Labels "com.docker.compose.service"}} {{index .Config.Labels "com.docker.compose.oneoff"}}' redeye-corp-quick
+docker stop redeye-corp-quick
+docker ps -a --filter name=redeye-corp-quick
+```
+
+중지 실패 시 즉시 `redeye_compose --profile edge stop gateway`로 차단 후 다음 단계 진행. 터미널 종료만으로 중지 단정 금지
+
+2. 이번에 직접 생성한 REAL 세션 또는 `closed=true`가 확인되지 않은 모의 세션에만 실행. 세션마다 정확한 ID 입력 후 반복. 정상 종료한 모의 실행은 추가 폐기 불필요
+
+```bash
+read -r -p '폐기할 세션 ID 입력 > ' REDEYE_SESSION_ID
+redeye_poc close --session "$REDEYE_SESSION_ID"
+redeye_poc report --session "$REDEYE_SESSION_ID"
+```
+
+`CLOSED` 및 참여자별 `revoked_at` 확인. 미사용 초대와 활성 자격 폐기, 로컬 보고서 보존. DB 장애 시 프록시 차단 유지 후 DB 복구·폐기 재시도. 각 앱의 실제 작업 중지 여부 별도 확인
+
+3. 게이트웨이 중지, 로컬 API·DB 상태 확인 및 임시 변수 정리
+
+```bash
+redeye_compose --profile edge stop gateway
+redeye_compose ps
+unset REDEYE_QUICK_URL REDEYE_SESSION_ID
+```
+
+- 기존 주소에 자격 없이 접근해 이전 서버의 응답이 더 이상 전달되지 않는지 확인. 단일 Cloudflare 오류 코드나 DNS 결과만으로 종료 판정 금지. 이전 주소에 초대·토큰 재전송 금지
+- 주소 미발급·502 — PC 절전·DNS·인터넷·아웃바운드 7844 정책·게이트웨이 상태 점검. 호스트 포트 추가 또는 API 직결 금지
+- 로컬 시연 성공·프록시 실패 — `api:8000`, Docker 네트워크, NGINX 설정 및 API 재생성 여부 점검 후 A절 재검증
+- 고정 주소·Access·상시 서비스·실제 에이전트 호출 및 P2 협업은 별도 범위

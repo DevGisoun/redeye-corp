@@ -65,6 +65,25 @@ def decide(event, history, previous):
     }
 
 
+def make_action(sid, number, event, result_id, history, previous):
+    if event["id"] != number + 1 or event["type"] != ("P1_ANSWER" if number else "P0_ECHO"):
+        raise ValueError("Unexpected task")
+    if event["round"] != number or event["previous_result_id"] != result_id:
+        raise ValueError("Invalid task chain")
+    if number == 0:
+        payload = {"task_id": event["task_id"], "material": event["material"]}
+    else:
+        payload = decide(event, history, previous)
+        previous = payload["decision"]
+    action = {
+        "session_id": sid,
+        "action_id": str(uuid4()),
+        "type": event["type"],
+        "payload": payload,
+    }
+    return action, previous
+
+
 def run_demo():
     session = create("SIMULATED")
     sid = session["session_id"]
@@ -93,19 +112,7 @@ def run_demo():
                     .json()
                 )
                 (event,) = response["events"]
-                if event["round"] != number or event["previous_result_id"] != result_id:
-                    raise ValueError("Invalid task chain")
-                if number == 0:
-                    payload = {"task_id": event["task_id"], "material": event["material"]}
-                else:
-                    payload = decide(event, history, previous)
-                    previous = payload["decision"]
-                action = {
-                    "session_id": sid,
-                    "action_id": str(uuid4()),
-                    "type": event["type"],
-                    "payload": payload,
-                }
+                action, previous = make_action(sid, number, event, result_id, history, previous)
                 receipt = client.post("actions", json=action).raise_for_status().json()
                 cursor = receipt["next_cursor"]
                 result_id = receipt["result_id"]
