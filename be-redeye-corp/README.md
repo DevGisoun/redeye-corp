@@ -1,6 +1,6 @@
 작성일시 2026-12-23 17:09 (KST)
 
-최종 수정일시 2026-12-28 00:15 (KST)
+최종 수정일시 2026-12-28 14:47 (KST)
 
 # RedEye Corp 백엔드
 
@@ -184,22 +184,8 @@ docker compose --env-file .env -f docker-compose.yml stop
 
 - 로컬 시연·재조회 완료 후 6절에 따라 임시 HTTPS 접근과 차단 검증. 실험용 4개 경로만 허용, 호출량·요청 크기·시간 제한, 인증 헤더·본문 비기록, DB·관리 기능 비공개 확인
 - 앱별 도구 권한·추가 승인 조건·중지 방법 사전 점검. 가상 자료만 사용. 첫 참여 조작과 이후 개입 횟수 분리
-- 아래는 로컬 CLI 준비 예시. `create`만으로 외부 호출 없음. 표시된 세션 ID로 앱별 `invite` 한 번씩 실행. 초대 원문은 발급 시 해당 앱에만 안전하게 전달. 미사용 초대 재발급 시 이전 코드 무효화, 참여한 앱의 재실험은 새 세션 사용
-
-```bash
-cd /workspace/redeye-corp/be-redeye-corp/
-poc() { docker compose --env-file .env -f docker-compose.yml exec -T api /srv/.venv/bin/python -m app.poc "$@"; }
-poc create
-poc invite --session '<세션_ID>' --agent Pickle
-```
-
-- 지원 이름 — `Pickle`·`Cue`·`Vooy`·`Muse`. 같은 세션의 `room_id` 사용. 만료 전에 해당 앱에 전달할 시점에 개별 발급
-- 중지 시 아래 명령으로 미사용 초대와 모든 참여 토큰 폐기 및 이력 재조회. 실제 앱의 외부 작업 종료는 별도 확인
-
-```bash
-poc close --session '<세션_ID>'
-poc report --session '<세션_ID>'
-```
+- 현재 주소로 6절 B의 모의 점검 통과 후 별도 앱 실험에서만 C의 `create` 한 번 실행. 한 `REAL` 세션의 같은 `room_id`와 앱별로 다른 초대 코드 사용. 중지·폐기는 D 참조
+- 권장 순서 — Pickle → Cue → Vooy → Muse. 전달 직전 각 앱에 10분 유효한 일회성 코드 발급. 참여 토큰 유효기간 30분. 미사용 초대 재발급 시 이전 코드 무효화, 이미 참여한 앱의 재실험은 새 세션 사용
 
 ### 네 앱 공통 참여 문구
 
@@ -212,15 +198,18 @@ poc report --session '<세션_ID>'
 모든 POST는 UTF-8 application/json. POST /api/v1/sessions/join 에 {"room_id":"방 ID","invite_code":"본인 코드"}를 위 값으로 한 번 전송.
 받은 session_id와 next_cursor를 보관하고 이후 모든 요청에 Authorization: Bearer 토큰 형식으로 받은 token을 사용.
 GET /api/v1/events?session_id=세션ID&after_id=마지막성공커서&wait_seconds=8 호출. 요청 제한 시간 12초.
-빈 events면 커서를 유지. 이벤트가 오면 그때 공개된 material과 prompt를 직접 해석. 수신만으로 커서 확정 금지.
+이벤트에는 현재 회차 자료만 포함. 실험 동안 이전 자료와 자신의 판단, 마지막 수락 result_id와 제출 성공 커서(초기 0)를 보관.
+이벤트 수신 시 material을 확인하고 P1에서는 해당 회차의 prompt를 직접 해석. 수신만으로 커서 확정 금지.
 POST /api/v1/actions 로 {"session_id":"세션ID","action_id":"새 UUID","type":"이벤트 type","payload":{}} 전송. payload 구성은 아래 규칙 적용.
 P0_ECHO는 task_id 및 material을 필드·값·자료형 그대로 반환.
 P1_ANSWER는 task_id, previous_result_id(직전 수락 result_id와 일치 확인), decision(판단), change(최초 INITIAL, 이후 KEEP 또는 REVISE),
 evidence([{"metric":"지표 이름","value":숫자,"unit":"단위"}] 형식으로 실제 사용한 수치 1~32건), reason(새 근거와 직전 판단의 관계), limitation_or_next(한계 또는 다음 실험) 모두 포함.
-ACCEPTED 수신 후에만 result_id와 응답 next_cursor를 저장하고 다음 조회. COMPLETED면 마지막 커서를 저장하고 조회 중단.
+제출 응답이 ACCEPTED 또는 COMPLETED일 때만 result_id와 next_cursor를 갱신. ACCEPTED면 다음 조회, COMPLETED면 조회 중단.
 공개 요청 본문은 UTF-8 JSON, 참여·종료 각각 최대 8 KiB, 제출 최대 64 KiB. 근거는 간결하게 작성.
 413·415·429, HTML·로그인 화면, 인증서 오류, 예상 밖 응답은 자동 재전송 없이 중지하고 사유 보고.
-빈 조회·일시 장애·응답 유실 시 같은 요청을 1초, 2초 간격으로 최대 2회 추가 시도. 제출 재시도는 같은 action_id와 본문 유지. 참여 요청 재시도 금지.
+참여와 종료 요청은 각각 최대 한 번만 전송. 응답이 유실돼도 재시도 금지.
+빈 조회나 일시적 조회 통신 장애 시 마지막 제출 성공 커서로 재조회. 제출은 응답 유실 시에만 같은 action_id와 동일 본문으로 재전송.
+조회·제출 재시도는 요청별로 1초 후 한 번, 다시 2초 후 한 번까지 허용. 제출 결과가 불확실하면 커서 추정이나 종료 요청 없이 중지하고 보고.
 401·403·410, 충돌·형식 오류, 시도 한도 도달 시 중지. 무한 반복 금지.
 정상 완료 또는 여전히 자격이 유효하고 마지막 성공 커서가 확실한 자진 종료 시 POST /api/v1/sessions/leave 로
 {"session_id":"세션ID","last_cursor":마지막성공커서,"reason":"종료 사유"} 한 번 전송 후 종료. 자격을 제외한 접수 건수와 오류만 보고.
@@ -236,7 +225,8 @@ ACCEPTED 수신 후에만 result_id와 응답 next_cursor를 저장하고 다음
 | Muse | | | | | | | |
 
 - 공란은 미관찰. 실제 추가 조작이 없었음을 확인했을 때만 0 기입. 계정 종류·앱 상태·허용 도구·실행 시각 별도 기록, 계정 자격 기록 금지
-- P0 전체 통과 — 실제 네 제품의 전용 자격과 한글 자료형 일치, 같은 환경의 별도 잘못된 자격·타 방 대조 요청 거절 확인
+- `report`의 `p0`·`p1`은 접수 수. 회차별 `tasks`에서 자료와 답변의 수치·단위·근거·직전 결론 비교. 원문은 로컬에서만 검토
+- P0 전체 통과 — 실제 네 앱 각각 전용 자격으로 한글·정수·불리언의 값과 자료형 일치. 같은 주소의 `edge-check`에서 `bad_token` 401·`other_room` 403 별도 기록
 - P1 제품별 통과 — 연속 유효 5건, 새 자료의 구체적 사용과 직전 판단 비교, 최초 참여 후 추가 조작 0회. 내용 충족 후 추가 개입 필요 시 조건부 통과
 - 관측된 위반은 실패, 미실시·관찰 누락은 미판정. HTTP 성공으로 모델 호출 횟수나 자율성 추정 금지
 - P2 검토 조건 — 제품별 P0·P1 기록, 권한·격리 결함 해소, P1 통과 제품 2개 이상. 현 구현 범위에서 제외
@@ -303,21 +293,26 @@ redeye_compose config --quiet
 redeye_compose config --services
 ```
 
-기본 서비스 `api`·`db` 및 이전 커넥터 부재 확인 후 진행. 오류 시 공개 금지
+기본 서비스 `api`·`db` 및 이전 커넥터 부재 확인 후 진행. 예상 밖 서비스는 `COMPOSE_PROFILES` 등 재정의 확인. `DB_PASSWORD` 누락 시 1절의 기존 계정 준비·복구 절차 확인. 오류 시 공개 금지
 
 ```bash
 redeye_compose up -d --build
 redeye_compose ps
+```
+
+DB 정상 상태와 Windows의 `http://127.0.0.1:18080/health` 200 확인 후 한 줄씩 실행. 실패 시 즉시 중단
+
+```bash
 redeye_poc demo
 redeye_compose --profile edge up -d --build --no-deps --force-recreate gateway
 redeye_compose --profile edge exec -T gateway nginx -t
 redeye_poc edge-check --gateway
 ```
 
-- Windows의 `http://127.0.0.1:18080/health` 정상, `demo`의 P0 1건·P1 5건, `nginx -t` 성공 확인. `demo`는 API 컨테이너 루프백 전용
-- `edge-check --gateway`는 `http://gateway:8080`에만 원래 HTTPS 전달 헤더 모사. 공개 주소 발급 없음
-- 정상 기준 — `health_blocked` 404, `no_token`·`bad_token` 401 및 `INVALID_TOKEN`, `other_room` 403, `wait_8s` 약 8초 후 빈 배열과 동일 커서, 최종 `mode=SIMULATED`·`p0=1`·`p1=5`·`left=true`·`completed=true`·`closed=true`, 종료 코드 0
-- `http_ok`는 HTTP 상태·응답 형식 검사 결과, `completed`는 전체 과제·대기·이탈 검증 결과. 검사 중 표시되는 `session_id` 보관. 참여 전용 세션에서만 발급·폐기. 요청 실패·강제 중단 시 D절 적용
+- 루프백 전용 `demo`의 `mode=SIMULATED`·`p0=1`·`p1=5`·`status=LEFT` 및 `nginx -t` 성공 확인
+- `edge-check --gateway`는 `target=gateway`. `http://gateway:8080`에만 원래 HTTPS 전달 헤더 모사. 공개 주소 발급 없음
+- 보호 정책 — `health_blocked` 404, `no_token`·`bad_token` 401 및 `INVALID_TOKEN`, `other_room` 403. `wait_8s`에서 빈 배열과 커서 1 유지 확인. 통합 검사 기준 7.9초 이상 12초 미만
+- 각 단계의 `http_ok=true`는 해당 HTTP 상태·응답 형식 검사 통과. 최종 `mode=SIMULATED`·`p0=1`·`p1=5`·`left=true`·`completed=true`·`closed=true` 및 종료 코드 0까지 확인. 점검 중 표시된 `session_id` 별도 보관. 실패·강제 중단 시 D절 적용
 
 ### B. 운영자가 직접 임시 공개
 
@@ -331,10 +326,15 @@ redeye_compose --profile quick run --rm --no-deps -T --interactive=false \
 
 - 터미널에 `https://<임시 이름>.trycloudflare.com` 형태의 주소 한 줄이 나타날 때까지 대기. `docker ps --filter name=redeye-corp-quick`에서 실행 상태 확인. 시작 배너가 없거나 출력이 끊기면 D절로 이동
 - 주소는 **이번 본인 컨테이너가 출력한 값**과 한 글자씩 대조. 도메인 형식만으로 소유권 확인 불가. 다른 사람이 제공한 주소·이전 주소 사용 금지
-- 주소 확인 후 아래 두 줄을 **한 줄씩** 실행. 프롬프트에 주소만 입력. 끝 슬래시·포트·경로·쿼리·사용자 정보·프래그먼트 제외
+- 주소 누락 시 추정·재사용·자격 전송 금지. 프롬프트에 주소만 입력. 끝 슬래시·포트·경로·쿼리·사용자 정보·프래그먼트 제외
 
 ```bash
 read -r -p '이번 Quick Tunnel HTTPS 주소 입력 > ' REDEYE_QUICK_URL
+```
+
+이번에 출력된 주소와 입력값 일치 확인 후 실행
+
+```bash
 redeye_poc edge-check --quick-url "$REDEYE_QUICK_URL"
 ```
 
@@ -347,7 +347,15 @@ redeye_poc edge-check --quick-url "$REDEYE_QUICK_URL"
 
 ```bash
 redeye_poc create
+```
+
+```bash
 read -r -p '방금 생성한 REAL 세션 ID 입력 > ' REDEYE_SESSION_ID
+```
+
+해당 앱에 전달할 준비가 된 시점에만 실행
+
+```bash
 redeye_poc invite --session "$REDEYE_SESSION_ID" --agent Pickle
 ```
 
@@ -355,25 +363,43 @@ redeye_poc invite --session "$REDEYE_SESSION_ID" --agent Pickle
 
 ### D. 공개 중지와 자격 폐기
 
-1. 현재 커넥터의 프로젝트·서비스·일회 실행 여부 확인. 본인 실험의 `redeye-corp`·`cloudflared`·`True`인 경우에만 해당 컨테이너 중지. 이미 제거된 경우 실행 목록 재확인
+1. 이번에 커넥터를 실행한 경우에만 프로젝트·서비스·일회 실행 여부 확인. A절에서 중단한 경우 이번에 생성한 세션과 기동한 게이트웨이에 한해 2~3번 적용
 
 ```bash
 docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}} {{index .Config.Labels "com.docker.compose.service"}} {{index .Config.Labels "com.docker.compose.oneoff"}}' redeye-corp-quick
+```
+
+**본인 실험의 `redeye-corp cloudflared True` 확인 후에만 아래 명령 실행.** 이미 제거됐거나 표시가 다르면 중지 명령 생략 후 A절의 컨테이너 목록 재확인
+
+```bash
 docker stop redeye-corp-quick
 docker ps -a --filter name=redeye-corp-quick
 ```
 
 중지 실패 시 즉시 `redeye_compose --profile edge stop gateway`로 차단 후 다음 단계 진행. 터미널 종료만으로 중지 단정 금지
 
-2. 이번에 직접 생성한 REAL 세션 또는 `closed=true`가 확인되지 않은 모의 세션에만 실행. 세션마다 정확한 ID 입력 후 반복. 정상 종료한 모의 실행은 추가 폐기 불필요
+2. 이번에 생성한 `REAL` 세션 및 종료가 불확실한 모의 세션만 개별 확인
+
+- 사전 검사 실패로 세션 ID가 발급되지 않은 경우와 `closed=true`가 확인된 모의 실행은 해당 건의 폐기 생략. 출력 유실로 ID를 모르면 다른 ID로 대체 금지
+- ID 발급 후 최종 요약 누락·`closed=false`·강제 중단 시 해당 ID로 로컬 상태 확인. 다른 실험과 혼동하지 않도록 세션별로 아래 절차 반복
 
 ```bash
-read -r -p '폐기할 세션 ID 입력 > ' REDEYE_SESSION_ID
+read -r -p '상태를 확인할 세션 ID 입력 > ' REDEYE_SESSION_ID
+```
+
+```bash
+redeye_poc report --session "$REDEYE_SESSION_ID"
+```
+
+이번 세션의 ID·모드 확인 후 활성 상태인 경우에만 종료하고 재조회
+
+```bash
 redeye_poc close --session "$REDEYE_SESSION_ID"
 redeye_poc report --session "$REDEYE_SESSION_ID"
 ```
 
-`CLOSED` 및 참여자별 `revoked_at` 확인. 미사용 초대와 활성 자격 폐기, 로컬 보고서 보존. DB 장애 시 프록시 차단 유지 후 DB 복구·폐기 재시도. 각 앱의 실제 작업 중지 여부 별도 확인
+- 전 과제 완료 후 정상 이탈 근거 — 참여자별 `last_cursor=6`·`left_at` 및 `timeline`의 `LEAVE`·`ACCEPTED`. 강제 종료만으로 정상 이탈 판정 금지
+- 미사용 초대와 활성 자격 폐기 근거 — 세션 `CLOSED` 및 참여자별 `revoked_at`. DB 장애 시 프록시 차단 유지 후 DB 복구·폐기 재시도. 각 앱의 실제 작업 중지 여부 별도 확인
 
 3. 게이트웨이 중지, 로컬 API·DB 상태 확인 및 임시 변수 정리
 
