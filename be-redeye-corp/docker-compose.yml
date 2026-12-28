@@ -3,6 +3,7 @@ name: redeye-corp
 services:
   api:
     build: .
+    networks: [default, poc_upstream]
     ports:
       - "127.0.0.1:18080:8000"
     environment:
@@ -30,6 +31,38 @@ services:
       timeout: 3s
       retries: 12
       start_period: 10s
+
+  gateway:
+    profiles: [edge]
+    build: ./gateway
+    networks: [poc_upstream, poc_edge]
+    restart: "no"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  cloudflared:
+    profiles: [quick]
+    # 2026.12.2. Even with all profiles enabled, only print the version.
+    image: cloudflare/cloudflared@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    command: ["version"]
+    networks: [poc_edge]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      NO_AUTOUPDATE: "true"
+      TUNNEL_METRICS: "127.0.0.1:20241"
+    # Never persist connector error messages (they can include request URLs).
+    logging:
+      driver: "none"
+
+networks:
+  poc_upstream:
+    internal: true
+  poc_edge: {}
 
 volumes:
   postgres_data:

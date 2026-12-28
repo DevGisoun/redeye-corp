@@ -1,6 +1,7 @@
 """Local-only operator commands. No management routes are registered in FastAPI."""
 
 import argparse
+import asyncio
 import json
 import sys
 from datetime import datetime, timedelta, timezone
@@ -12,6 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.db import ConfigurationError, get_engine
 from app.demo import run_demo
+from app.edge import run_check
 from app.sessions import AGENTS, Rejected, close, create, invite
 
 KST = timezone(timedelta(hours=9))
@@ -96,6 +98,10 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("create")
     commands.add_parser("demo")
+    edge = commands.add_parser("edge-check", allow_abbrev=False)
+    targets = edge.add_mutually_exclusive_group(required=True)
+    targets.add_argument("--gateway", action="store_true")
+    targets.add_argument("--quick-url", metavar="HTTPS_ORIGIN")
     for name in ("invite", "report", "close"):
         sub = commands.add_parser(name)
         sub.add_argument("--session", type=UUID, required=True)
@@ -112,14 +118,26 @@ def main():
                 result = report(args.session)
             case "close":
                 result = close(args.session)
+            case "edge-check":
+                asyncio.run(run_check(args.quick_url))
+                return
             case "demo":
                 result = run_demo()
     except Rejected as exc:
         parser.exit(1, exc.code + "\n")
     except ConfigurationError, SQLAlchemyError:
         parser.exit(1, "Check DB configuration, application role and migration.\n")
-    except httpx.HTTPError, ValueError, KeyError, TypeError:
-        parser.exit(1, "Local demo failed. Check API availability and protocol.\n")
+    except (
+        httpx.HTTPError,
+        TimeoutError,
+        ValueError,
+        KeyError,
+        TypeError,
+        IndexError,
+        AttributeError,
+        ArithmeticError,
+    ):
+        parser.exit(1, "Check failed. Verify the target, HTTP status and response format.\n")
     json.dump(result, sys.stdout, default=serialize, ensure_ascii=False, indent=2)
     print()
 
