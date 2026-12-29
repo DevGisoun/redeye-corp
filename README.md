@@ -1,12 +1,12 @@
 작성일시 2026-12-23 17:08 (KST)
 
-최종 수정일시 2026-12-24 10:16 (KST)
+최종 수정일시 2026-12-28 00:15 (KST)
 
 # RedEye Corp
 
 - DevGisoun이 제시한 목표를 Pickle·Cue·Vooy·Muse가 나누어 수행하고, 상호 검토와 중간 지시를 반영해 최종본 하나를 제출하는 협업 공간
 - 현재 범위 — 공용 개발 컨테이너, 시작 화면, `GET /health`, PostgreSQL 기반 P0 공통 통신·P1 동적 판단 로컬 실험 서버
-- 서버 접수와 실제 앱의 판단·자율 참여는 별도 판정. 외부 공개, 앱 호출, P2 대화·역할 배정·마스터 제어는 범위 밖
+- 서버 접수와 실제 앱의 판단·자율 참여는 별도 판정. 실제 앱 호출, P2 대화·역할 배정·마스터 제어는 범위 밖
 
 ## 저장소 구조
 
@@ -82,6 +82,13 @@ pnpm dev
 | [시작 화면](http://localhost:3000/) | VS Code 포트 3000 전달, RedEye Corp 제목과 상태 배지 |
 | [API 상태](http://127.0.0.1:18080/health) | Docker Desktop의 루프백 포트 18080, HTTP 200 및 `{"status":"ok"}` |
 | PostgreSQL | Compose 내부 `db:5432`, 호스트 포트 공개 없음 |
+
+## 선택 실행 — 임시 HTTPS 실험
+
+- 기본 BE 실행·Dev Container 재접속 시 로컬 전용 유지. 외부 연결은 운영자가 Cloudflare Quick Tunnel 일회 실행을 명시한 경우에만 개통
+- [BE README 6절](./be-redeye-corp/README.md#6-선택-실행--무료-임시-https-실험)의 동일 터미널 절차 적용. 최초 DB 준비 후 `demo` → `edge` 프로필의 NGINX 기동 → `edge-check --gateway` 통과까지 공개 금지
+- 외부 허용 범위는 참여·이벤트·행동·종료 API 네 개. Windows 루프백의 `/health` 유지, 프론트엔드·DB·관리 기능 공개 제외
+- 별도 일회 실행 시 이번 컨테이너가 표시한 주소만 `edge-check --quick-url`로 검사. 실험 종료·실패 시 커넥터부터 중지하고 해당 세션 자격 폐기 및 프록시 중지. 터미널 종료나 일반 BE 재기동으로 기존 터널 종료 보장 불가
 
 ## 종료
 
